@@ -6,7 +6,7 @@
   `plugins.db`、designdb 与 kv；
 - **调用方（`plugin_ui` 等）**：按 FFI 约定调用查询、新增、更新、删除接口。
 
-文档内容以当前仓库代码为准（`plugin_lib` 1.0.20）。`README.md` 中的早期里程碑说明可能落后于实现，
+文档内容以当前仓库代码为准（`plugin_lib` 1.1.0）。`README.md` 中的早期里程碑说明可能落后于实现，
 出现冲突时按本目录和 `src/ffi/*.rs` 修正。
 
 ## 文档地图
@@ -14,14 +14,16 @@
 | 文档 | 内容 | 读者 |
 | --- | --- | --- |
 | [plugin-package.md](./plugin-package.md) | 插件包目录、`dytes.json`、技能 / 提示词 / 任务流 / MCP 能力的插入规则 | 插件作者 |
-| [ffi-api.md](./ffi-api.md) | FFI 调用约定、22 个导出符号、请求 / 响应、错误码 | 调用方 |
+| [ffi.md](./ffi.md) | FFI 调用约定、22 个导出符号、请求 / 响应、错误码 | 调用方 |
+| [db.md](./db.md) | `plugins` / `plugin_functions` 表结构与 FFI 映射，`skills` / `prompts` / `taskflow` 对象集字段 | 插件作者、后端 |
 | [data-model.md](./data-model.md) | SQLite 表、designdb 集合、kv 同步与幂等规则 | 插件作者、后端 |
 | [plugin-spec/](./plugin-spec/README.md) | 插件规范：清单、包类型、内容、安全、发布检查清单 | 插件作者 |
+| [plugin-spec/mcp-json.md](./plugin-spec/mcp-json.md) | `mcp.json` 结构、`tool` 字段、安装映射与校验规则 | 插件作者 |
 | [examples/](./examples/README.md) | 可直接复制的示例插件包与调用脚本 | 所有人 |
 
 建议阅读顺序：插件作者先看 `plugin-spec/` 与 `plugin-package.md`，再看 `examples/`；
-发布前按 `plugin-spec/checklist.md` 逐项检查。调用方先看 `ffi-api.md`，
-需要理解落库位置时看 `data-model.md`。
+发布前按 `plugin-spec/checklist.md` 逐项检查。调用方先看 `ffi.md`，
+需要理解落库位置时看 `data-model.md`，查具体字段与 FFI 映射看 `db.md`。
 
 ## 文档写作规范
 
@@ -61,6 +63,6 @@
 
 ## 维护信息
 
-- 代码版本：`plugin_lib` 1.0.20（`Cargo.toml` / `dytes.json`）
-- 最后核对日期：2026-11-11
+- 代码版本：`plugin_lib` 1.1.0（`Cargo.toml` / `dytes.json`）
+- 最后核对日期：2026-11-16
 - 构建与测试命令见根 `README.md` 与 `skills/testenv.md`。

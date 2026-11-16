@@ -1,6 +1,10 @@
 # plugin_lib 测试规范
 
-本项目的测试分两条线：**依赖动态库的集成测试用 Deno + FFI**，**不依赖动态库的纯逻辑测试用 `cargo test`**。`src/` 只放实现代码，不放测试模块。
+本项目有两条测试线：
+
+- **Deno + FFI 集成测试**：加载 `.dytes/libary/` 下的真实动态库，验证落库与 IPC 行为；
+- **Rust 单元测试**：不需要动态库，直接 `cargo test`，当前以内联 `#[cfg(test)] mod tests`
+  的形式放在 `src/**` 中。
 
 ## 1. 测试环境目录：`./.dytes`
 
@@ -8,7 +12,9 @@
 
 ```text
 .dytes/
-├── database/        # SQLite 数据库文件（如 plugins.db）
+├── database/        # SQLite：plugins.db、kv*.db
+├── designdb/        # 对象集：skills、prompts、taskflow
+├── models/          # 模型：qwen3-embed/qwen3-embedding-0.6.gguf
 └── libary/          # 测试用动态库
     ├── plugin_lib.dll      # 本项目构建产物
     ├── database.dll        # 依赖：database
@@ -16,12 +22,18 @@
     └── libdesigndb.dll     # 依赖：designdb
 ```
 
-- 测试产生的数据库、配置等临时数据一律放在 `.dytes/` 下，不要写到仓库其他目录。
-- 每次构建后，把产物覆盖到 `.dytes/libary/`，保证测试加载的是最新代码。
+- 测试产生的数据库与对象集数据都落在 `.dytes/` 下，不要写到仓库其他目录。
+- 模型统一放在 `.dytes/models/qwen3-embed/qwen3-embedding-0.6.gguf`。首次准备可用
+  `dytes install model qwen3-embed`，或从已有 dytes 测试环境复制（同一磁盘可用硬链接）。
+  `kv_lib` 默认按相对当前 cwd 的 `./models/qwen3-embed/...` 加载；需要换位置时设置
+  `KV_EMBED_MODEL`。
+- `plugin_lib` 按相对路径 `./libary/*` 加载依赖库，路径相对**当前工作目录**；
+  因此所有 FFI 测试都必须在 `.dytes` 目录下执行（见第 3 节）。
+- 每次构建后把产物覆盖到 `.dytes/libary/`，确保测试加载的是最新代码。
+- 依赖库文件名以 dytes 实际安装到 `libary/` 的名称为准；Windows 为 `.dll`，
+  Linux / macOS 为 `.so` / `.dylib`。
 
 ## 2. 构建与放置库文件
-
-开发完成后打包成库文件，放入 `./.dytes/libary/`：
 
 ```bash
 cargo build --release
@@ -30,94 +42,99 @@ cargo build --release
 | 平台 | 构建产物 | 放置位置 |
 | --- | --- | --- |
 | Windows | `target/release/plugin_lib.dll` | `.dytes/libary/plugin_lib.dll` |
-| Linux | `target/release/libplugin_lib.so` | `.dytes/libary/plugin_lib.so` |
-| macOS | `target/release/libplugin_lib.dylib` | `.dytes/libary/plugin_lib.dylib` |
+| Linux | `target/release/libplugin_lib.so` | `.dytes/libary/libplugin_lib.so` |
+| macOS | `target/release/libplugin_lib.dylib` | `.dytes/libary/libplugin_lib.dylib` |
 
-依赖库（`database`、`kv_lib`、`libdesigndb`）同样放在 `.dytes/libary/`，缺库会导致调用失败。
+依赖库（`database`、`kv_lib`、`libdesigndb`）同样放在 `.dytes/libary/`，缺库会导致
+`500201`。`dytes.json` 中的依赖版本为 `database 1.0.6`、`designdb 1.0.4`、
+`kv_lib 0.1.5`，升级依赖后重新同步到 `.dytes/libary/`。`kv_lib` 0.1.5 使用
+`kv_collection` / `kv_record` / `kv_embed` / `kv_search` 符号。
 
-## 3. TS 直接以 FFI 方式调用
+首次运行前，`database/plugins.db` 必须已按 `setup.json` 建表 / 建索引，否则读写返回
+`500201`（`no such table`）。
 
-集成测试在 `ts/` 下编写 `.ts` 文件，通过 Deno 的 `Deno.dlopen` 直接加载 `.dytes/libary/` 中的库，不经过任何中间封装层。
+## 3. Deno FFI 集成测试
+
+集成测试在 `ts/` 下：
+
+| 文件 | 用途 |
+| --- | --- |
+| `ts/ffi.ts` | FFI 封装：`Deno.dlopen`、调用与解包、skills / prompts / taskflow 读写 |
+| `ts/skills.ts`、`ts/prompts.ts`、`ts/taskflow.ts` | 可直接运行的脚本 |
+| `ts/skills_test.ts`、`ts/prompts_test.ts`、`ts/taskflow_test.ts` | `Deno.test` 集成测试 |
+| `datasets/*.json` | 测试数据（已被 `.gitignore` 忽略） |
 
 ### FFI 调用约定
 
-- 每个导出函数签名为 `(json_in: *const c_char, json_out: *mut c_char) -> c_int`。
-- `json_in`：请求 JSON 的 C 字符串（以 `\0` 结尾）。
-- `json_out`：调用方提供的输出缓冲区，大小固定 **64 KiB**（`OUT_BUF_SIZE = 65_536`）。
-  这里描述的是**对 plugin_lib 的对外 FFI**；库与库之间（`database` / `kv_lib` / `designdb`）
-  的缓冲区按 [ffi-buffer.md](./ffi-buffer.md) 处理，目标 1024 KiB，不要混用。
-- 返回值：`0` 表示已写入响应；`-1` 表示输出指针为空；`-2` 表示响应超出缓冲区。
-- 响应为 JSON 外壳：`{ "code": 200, "data": {...}, "msg": "success" }`，业务错误时 `code` 非 200。
-- 可调用符号见各 `src/ffi/*.rs` 中的 `pub extern "C" fn`，如 `get_plugins`、`post_plugins`、`get_skills`、`get_skill` 等。`Deno.dlopen` 只暴露声明过的符号，测试用到的每个符号都要在 `symbols` 中登记。
+- 导出签名统一为 `(json_in: *const c_char, json_out: *mut c_char) -> c_int`。
+- `json_in` 为 NUL 结尾的 UTF-8 JSON；`json_out` 由调用方分配，`ts/ffi.ts` 使用
+  **65,536 字节（64 KiB）**。库间调用（`database` / `kv_lib` / `designdb`）的缓冲区
+  另见 [ffi-buffer.md](./ffi-buffer.md)，不要混用。
+- 返回值：`0` 已写入响应；`-1` 输出指针为空；`-2` 响应达到 64 KiB 未写入。
+- 响应外壳为 `{ "code": 200, "data": {...}, "msg": "success" }`；`code` 非 200 时
+  `ts/ffi.ts` 的 `unwrap()` 会抛错。
+- `Deno.dlopen` 只暴露登记过的符号。`ts/ffi.ts` 当前登记了 10 个：
+  `get_skills`、`get_skill`、`post_skills`、`update_skills`、`patch_skills`、
+  `delete_skills`、`get_prompts`、`update_prompts`、`get_taskflow`、`update_taskflow`。
+  测试插件 / 能力接口时，先在 `ts/ffi.ts` 的 `Deno.dlopen` 中补上对应符号。
 
-### 示例
-
-```ts
-// ts/ffi.ts
-const OUT_BUF_SIZE = 65_536;
-
-const libName =
-  Deno.build.os === "windows"
-    ? "plugin_lib.dll"
-    : Deno.build.os === "darwin"
-    ? "libplugin_lib.dylib"
-    : "libplugin_lib.so";
-
-const libPath = new URL(`../.dytes/libary/${libName}`, import.meta.url);
-const dylib = Deno.dlopen(libPath, {
-  get_plugins: { parameters: ["pointer", "pointer"], result: "i32" },
-});
-
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-type FfiFn = (jsonIn: Deno.PointerValue, jsonOut: Deno.PointerValue) => number;
-
-export function call(symbol: string, input: unknown): unknown {
-  const fn = dylib.symbols[symbol] as FfiFn;
-  const inputBytes = encoder.encode(JSON.stringify(input) + "\0");
-  const out = new Uint8Array(OUT_BUF_SIZE);
-
-  const ret = fn(Deno.UnsafePointer.of(inputBytes), Deno.UnsafePointer.of(out));
-  if (ret !== 0) {
-    throw new Error(`${symbol} failed: ret=${ret}`);
-  }
-
-  const end = out.indexOf(0);
-  const text = decoder.decode(end === -1 ? out : out.subarray(0, end));
-  return JSON.parse(text);
-}
-```
-
-测试文件使用 `Deno.test`，断言返回的 `code === 200` 及 `data` 字段：
-
-```ts
-// ts/plugins_test.ts
-import { call } from "./ffi.ts";
-
-Deno.test("get_plugins 返回分页列表", () => {
-  const res = call("get_plugins", { page: 1, page_size: 10 });
-  if (res.code !== 200) throw new Error(res.msg);
-  if (!Array.isArray(res.data.list)) throw new Error("list 不是数组");
-});
-```
-
-运行：
+### 运行
 
 ```bash
-deno test --allow-ffi --allow-read --allow-write ts/
+# cwd 必须是 .dytes：plugin_lib 从这里加载 ./libary/* 和 ./database
+cd .dytes
+deno test --allow-ffi --allow-read --allow-write ../ts/
 ```
 
-## 4. 不依赖 FFI 的测试放 `tests/`
-
-不需要加载动态库、不关联 FFI 的方法（纯函数、参数解析、数据转换等）用 Rust 集成测试放在 `tests/` 下：
+只跑单个文件：
 
 ```bash
-cargo test --test <name>
+cd .dytes
+deno test --allow-ffi --allow-read --allow-write ../ts/skills_test.ts
 ```
 
-### 硬性约束
+- `--allow-ffi`：加载动态库；`--allow-read`：读取 `datasets/`；`--allow-write`：
+  测试会清理数据库 / 对象集数据。
+- 测试文件通过 `new URL("../datasets/*.json", import.meta.url)` 定位数据，与 cwd 无关；
+  库路径同样由 `import.meta.url` 解析，但库内部依赖仍受 cwd 影响。
+- 测试会真实写入 `.dytes/database/plugins.db` 与 `.dytes/designdb/`，每个测试文件自行
+  清理；不要指向生产数据库。
 
-- **`src/` 目录中的文件不允许出现测试模块化代码**，包括 `#[cfg(test)] mod tests { ... }` 和内联 `#[test]`。
-- 测试代码只允许出现在 `tests/`（Rust）和 `ts/`（Deno）中。
-- 已有 `src/` 内的测试需迁移到 `tests/` 后再继续开发。
+### 调用示例
+
+```ts
+import { getSkills } from "./ffi.ts";
+
+const result = getSkills({ plugin_uuid: "demo-plugin", page_size: 20 });
+if (!Array.isArray(result.list)) throw new Error("list 不是数组");
+```
+
+## 4. Rust 单元测试
+
+不加载动态库的纯逻辑测试用 `cargo test`：
+
+```bash
+cargo test
+cargo test --test <name>   # tests/ 下的集成测试，当前目录为空
+```
+
+- 当前测试以内联模块分布在 `src/utils/`：`cjson.rs`、`db.rs`、`package.rs`、
+  `plugin.rs`、`prompts.rs`，覆盖参数校验、JSON 展开、技能字段与包处理等纯逻辑。
+- 新增纯逻辑测试时，跟随被测模块放在同文件的 `#[cfg(test)] mod tests` 中。
+- `tests/` 保留给需要独立 crate 视角的跨模块测试；当前没有文件。
+- 不会加载 `database` / `designdb` / `kv_lib`，因此测试环境不需要 `.dytes/`。
+
+## 5. 常见问题
+
+| 现象 | 排查 |
+| --- | --- |
+| `500201` / `no such table` | cwd 不是 `.dytes`、依赖库缺失，或 `plugins.db` 未执行 `setup.json` |
+| `ret=-2` | 单次响应达到 64 KiB；减小 `page_size` 或缩小查询范围 |
+| 测试间数据互相影响 | 每个测试文件开始 / 结束清理；或重建 `.dytes/` 下的数据库与对象集 |
+| 测试读到旧代码 | `cargo build --release` 后未覆盖 `.dytes/libary/plugin_lib.*` |
+
+## 相关文档
+
+- [FFI 接口规范](../docs/ffi.md)：符号清单、请求字段与错误码
+- [数据库表结构](../docs/db.md)：测试断言可对照的字段与默认值
+- [库间缓冲区约定](./ffi-buffer.md)

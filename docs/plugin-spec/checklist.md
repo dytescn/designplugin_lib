@@ -42,7 +42,7 @@
 - [ ] 首个 `# ` 标题就是期望的技能名
 - [ ] 没有 YAML frontmatter
 - [ ] 正文包含触发条件、输入、步骤、输出、边界
-- [ ] `name` ≤ 120、`description` ≤ 500、`content` ≤ 1 MiB（1,048,576 字节，UTF-8）
+- [ ] `name` ≤ 120、`description` ≤ 500、`content` ≤ 1,000,000 字节（UTF-8）
 - [ ] 不含控制字符与四个模板占位符
 - [ ] 需要 `trigger` / `params_schema` 时已计划通过 `patch_skills` 补写
 
@@ -60,7 +60,7 @@
 ## 6. 任务流
 
 - [ ] 顶层是数组或 `{ "taskflows": [...] }`，`taskflows` 是数组
-- [ ] 每个元素是对象，含全局唯一且稳定的 `uid`（或 `name`）
+- [ ] 每个元素是对象，含非空 `plugin_uuid`、`plugin_name`、`desc`、`ffi_symbol`
 - [ ] 结构非法时安装/更新会报错，不会按空数组处理
 - [ ] 已区分“文件不存在（保留）”与“空数组（清空当前插件元素）”
 - [ ] 已确认 `prune` 行为，升级包包含仍需要的元素
@@ -72,7 +72,9 @@
 - [ ] 缺少 `tools` / `tools` 非数组 / tool 非对象时安装/更新会报错，不会按空能力处理
 - [ ] 每个 tool 是对象，有非空 `name`、`title`、`description`
 - [ ] `uuid` 全局唯一且发布后不变；缺省值符合 `{plugin_uuid}:{name}`
-- [ ] `ffi_symbol` 与实际导出符号一致
+- [ ] 每个 `ffi_symbol` 都是动态库实际导出符号（如 `post_chat`），并已在导出表中确认
+- [ ] 调用方可直接按 `ffi_symbol` 解析；不依赖 `post_{ffi_symbol}` / `post_chat` 回退
+- [ ] 安装后 `get_functions` 的 `ffi_symbol` 与 `mcp.json` 一致
 - [ ] `inputSchema` / `outputSchema` 如果提供，是 JSON Schema 对象
 - [ ] 示例与 schema 一致，不含真实数据
 - [ ] 一个 tool 只做一件事；副作用已在描述中说明

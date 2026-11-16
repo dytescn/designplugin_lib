@@ -1,7 +1,8 @@
 # 数据模型与存储规范
 
 本文说明 `plugin_lib` 的数据落在哪里、字段如何解释，以及写入时必须保持的幂等与清理规则。
-表结构以 `setup.json` 为准，行为以 `src/utils/*.rs` 为准。
+表结构以 `setup.json` 为准，行为以 `src/utils/*.rs` 为准；字段级定义与 FFI 映射见
+[db.md](./db.md)（以 `skills/db.md` 为准）。
 
 ## 1. 存储拓扑
 
@@ -107,22 +108,6 @@ plugin_lib (cdylib)
 - 版本不高于已安装版本时流程直接 `skipped`，不会新增版本记录。
 - 同一版本重复写入会触发唯一约束；正常流程由版本比较提前拦截。
 
-### 2.4 已建表但当前未由 FFI 读写
-
-`setup.json` 还创建了以下表，但当前 Rust 实现没有对应导出接口。不要假设它们会自动维护：
-
-| 表 | 用途（表结构语义） |
-| --- | --- |
-| `plugin_categories` | 插件分类树 |
-| `plugin_configs` | 插件配置定义 |
-| `plugin_installs` | 安装记录 / 错误状态 |
-| `plugin_relations` | 插件关联关系 |
-| `plugin_libs` | 动态库文件登记 |
-| `skill_categories` | 技能分类字典（setup 预置 `general`、`design`、`material`、`plugin`、`safety`） |
-
-需要这些数据时，先确认是否有其他模块负责写入，或由人工评估是否新增 FFI；
-不要绕过接口直接改表。
-
 ## 3. designdb 对象集
 
 `libdesigndb` 提供对象文档存储。本项目固定使用三组 `path` / `collection`：
@@ -174,11 +159,12 @@ plugin_lib (cdylib)
 | 字段 | 说明 |
 | --- | --- |
 | `_id` | 固定 `taskflow` |
-| `taskflows` | 所有插件共享的任务流数组 |
+| `taskflows` | 所有插件共享的任务流数组；每个元素含 `plugin_uuid`、`plugin_name`、`desc`、`ffi_symbol` |
 | `created_at` / `updated_at` | 首次创建 / 最近写入时间 |
 
 - 集合中只有一条文档。
-- 安装 / 更新按元素 `uid`（其次 `name`）合并，并给元素补 `plugin_uuid`。
+- 任务流元素结构与字段要求见 [plugin-spec/content.md](./plugin-spec/content.md) 第 4 节。
+- 安装 / 更新按元素 `plugin_uuid` + `ffi_symbol` 合并；当前实现仍按 `uid` / `name` 处理，待同步。
 - FFI `update_taskflow` 是整体覆盖，会替换所有插件的元素；不要在单插件场景使用。
 
 ### 3.4 读取约束
@@ -305,4 +291,5 @@ FFI 入参中的布尔字段接受 `true/false`、`1/0`、`"true"/"false"/"yes"/
 ## 相关文档
 
 - [插件包结构与插入规范](./plugin-package.md)
-- [FFI 接口规范](./ffi-api.md)
+- [FFI 接口规范](./ffi.md)
+- [数据库表结构](./db.md)

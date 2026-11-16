@@ -171,9 +171,9 @@ try {
   console.log("taskflow:", {
     count: taskflow.taskflows.length,
     items: taskflow.taskflows.map((item) => ({
-      uid: item.uid,
-      name: item.name,
       plugin_uuid: item.plugin_uuid,
+      plugin_name: item.plugin_name,
+      ffi_symbol: item.ffi_symbol,
     })),
   });
 } finally {

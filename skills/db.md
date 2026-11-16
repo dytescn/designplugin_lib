@@ -1,7 +1,10 @@
 # plugin_lib 数据表
 
 > SQLite 表由 `setup.json` 创建；`skills`、`prompts`、`taskflow` 存于 designdb 对象集。
-> FFI 中的 **func** 对应 SQLite 表 `plugin_functions`，由扫描器写入，接口只负责查询与部分更新。
+> FFI 中的 **func** 对应 SQLite 表 `plugin_functions`，由扫描器写入，接口负责查询与增删改，
+> 接口字段见 `docs/ffi.md`。
+>
+> 面向 `docs/` 的整理版见 [`docs/db.md`](../docs/db.md)；字段与接口变更时同步两处。
 
 ## plugins — 插件主表
 
@@ -34,15 +37,8 @@
 - 旧库迁移补列：`installed`、`install_path`、`enabled`、`target`、`use_ai`。
 - `status` 取值：`draft`、`review`、`published`、`offline`、`deprecated`。
 
-### plugins 对应 FFI
-
-| 方法 | 请求字段 | 说明 |
-| --- | --- | --- |
-| `get_plugins` | `keyword`、`status`、`target`、`platform`、`page`、`page_size` | 只返回 `deleted_at IS NULL`；带 `uuid` / `name` 时返回详情 |
-| `post_plugins` | `name`（必填）、`uuid`、`ouid`、`plugins_type`、`version`、`desc`、`create_by`、`cover`、`status`、`public`、`updated_by`、`target`、`platform`、`mask`、`enabled` | `uuid` 省略时自动生成 |
-| `patch_plugins` | `uuid`（必填）、`enabled`、`status`、`cover`、`mask` | 部分更新 |
-| `update_plugins` | `uuid`、`name`（必填）、`ouid`、`plugins_type`、`version`、`desc`、`create_by`、`cover`、`status`、`public`、`updated_by`、`target`、`platform`、`mask` | 全量更新 |
-| `delete_plugins` | `plugin_uuid` 或 `name` | 删除插件并清理关联数据 |
+> 插件接口（`get_plugins` / `post_plugins` / `patch_plugins` / `update_plugins` /
+> `delete_plugins`）的请求字段见 `docs/ffi.md` 第 5.1 节。
 
 ## func — 方法回调表（`plugin_functions`）
 
@@ -67,17 +63,8 @@
 - 索引：`idx_plugin_functions_lookup(ffi_symbol)`。
 - 读取时 `params_schema`、`params_example`、`return_schema`、`return_example` 会展开为 JSON。
 
-### func 对应 FFI
-
-| 方法 | 请求字段 | 说明 |
-| --- | --- | --- |
-| `get_functions` | `uuids`、`plugin_uuid`、`page`、`page_size` | `plugin_uuid` 用于按所属插件过滤；返回 `{list,total,page,page_size}` |
-| `post_function` | `uuid`、`plugin_uuid`、`ffi_symbol`、`title`、`description`（均必填）、`params_schema`、`params_example`、`return_schema`、`return_example`、`use_ai` | 新增能力，`uuid` 重复时返回冲突 |
-| `update_function` | 同 `post_function` | 全量更新 |
-| `patch_function` | `uuid`（必填）、`plugin_uuid`、`ffi_symbol`、`title`、`description`、`params_schema`、`params_example`、`return_schema`、`return_example`、`use_ai` | 部分更新，至少传一个字段 |
-| `delete_function` | `uuid`（必填） | 删除能力 |
-
-> func 数据可通过上述 FFI 增删改查，扫描器也可能写入。
+> 能力接口（`get_functions` / `post_function` / `update_function` / `patch_function` /
+> `delete_function`）的请求字段见 `docs/ffi.md` 第 5.2 节。
 
 ## skills — designdb 对象集
 

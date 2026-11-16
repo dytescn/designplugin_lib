@@ -109,7 +109,8 @@
 
 其他类型（`sys_plugins`、`plugins`、`plugins_coreldraw`、空 / 未知）没有额外内容要求。
 
-- “必须（≥1）”：包根至少一个非空 `*.md`，或至少一个带 `uid`（或 `name`）的任务流元素；
+- “必须（≥1）”：包根至少一个非空 `*.md`，或至少一个含 `plugin_uuid`、`plugin_name`、
+  `desc`、`ffi_symbol` 四个字段的任务流元素；
 - `mcp.json`：包根 `mcp.json` 或 `mcp/mcp.json` 均认可，包根优先；
 - 表中的“必须”是**发布要求**。`install_plugin` / `update_plugin` 只校验清单与库文件，
   不会因为缺少 `skills/`、`taskflow.json` 或 `mcp.json` 拒绝安装。

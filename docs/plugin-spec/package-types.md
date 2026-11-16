@@ -22,8 +22,8 @@
 表中约定：
 
 - “必须（≥1）”的 `skills/`：包根至少一个非空 `*.md`，空目录或空文件不算；
-- “必须（≥1）”的 `taskflow.json`：顶层数组或 `{ "taskflows": [...] }`，至少一个带
-  `uid`（或 `name`）的元素；
+- “必须（≥1）”的 `taskflow.json`：顶层数组或 `{ "taskflows": [...] }`，至少一个含
+  `plugin_uuid`、`plugin_name`、`desc`、`ffi_symbol` 四个字段的元素；
 - `mcp.json`：包根 `mcp.json` 或 `mcp/mcp.json` 均认可，包根优先；
 - 表中的“必须”是**发布要求**。`install_plugin` / `update_plugin` 只校验清单与库文件，
   不会因为缺少 `skills/`、`taskflow.json` 或 `mcp.json` 拒绝安装；
@@ -57,8 +57,9 @@
 ### 2.3 `taskflow.json`（`chat_plugins` 必须）
 
 - 文件**必须**位于包根，顶层是数组或 `{ "taskflows": [...] }`；
-- **必须**至少包含一个任务流元素，元素**必须**带 `uid`（或 `name`）作为合并键；
-- 元素**可以**不写 `plugin_uuid`，安装流程会自动补为当前插件；
+- **必须**至少包含一个任务流元素；每个元素**必须**包含 `plugin_uuid`、`plugin_name`、
+  `desc`、`ffi_symbol` 四个字段（见 [content.md](./content.md) 第 4 节）；
+- 合并键为 `plugin_uuid` + `ffi_symbol`，两者都是**必须**字段；
 - 任务流结构与文案要求见 [content.md](./content.md) 第 4 节。
 
 ### 2.4 `mcp.json`（可选）

@@ -1,12 +1,14 @@
 [
   {
-    "uid": "demo-design-layout-check",
-    "name": "版式检查",
-    "desc": "检查栅格、边距与对齐是否符合当前项目规范"
+    "plugin_uuid": "6f0d2f3a-4b8c-4d2e-9a71-0c5b8e2d4a10",
+    "plugin_name": "demo_design",
+    "desc": "检查栅格、边距与对齐是否符合当前项目规范",
+    "ffi_symbol": "demo_design_layout_check"
   },
   {
-    "uid": "demo-design-export-check",
-    "name": "导出检查",
-    "desc": "按目标媒介检查格式、分辨率与色彩空间"
+    "plugin_uuid": "6f0d2f3a-4b8c-4d2e-9a71-0c5b8e2d4a10",
+    "plugin_name": "demo_design",
+    "desc": "按目标媒介检查格式、分辨率与色彩空间",
+    "ffi_symbol": "demo_design_export_check"
   }
 ]

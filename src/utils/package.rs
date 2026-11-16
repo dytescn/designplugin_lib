@@ -603,6 +603,13 @@ fn read_skill_files(package: &Path) -> AppResult<Vec<SkillFile>> {
         if content.trim().is_empty() {
             continue;
         }
+        if content.len() > plugin_ops::MAX_SKILL_CONTENT_BYTES {
+            return Err(AppError::param(format!(
+                "{} content 不能超过 {} 字节",
+                path.display(),
+                plugin_ops::MAX_SKILL_CONTENT_BYTES
+            )));
+        }
         let name = content
             .lines()
             .find_map(|line| {

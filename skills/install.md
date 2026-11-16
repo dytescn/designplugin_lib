@@ -98,8 +98,9 @@
 
    若包内存在 `taskflow.json`：
    - 支持直接是数组，或 `{ "taskflows": [...] }`。
-   - 读取 designdb 中 `taskflow` 集合的唯一文档，按元素 `uid`（或 `name`）合并：
-     - 已存在相同 `uid` / `name` 的元素就替换。
+   - 读取 designdb 中 `taskflow` 集合的唯一文档，按元素 `plugin_uuid` + `ffi_symbol` 合并：
+     - 元素必须含 `plugin_uuid`、`plugin_name`、`desc`、`ffi_symbol` 四个字段。
+     - 已存在相同合并键的元素就替换。
      - 不存在则追加。
    - 不删除集合中其他插件贡献的元素。
 

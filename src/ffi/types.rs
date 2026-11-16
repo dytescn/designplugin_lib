@@ -18,6 +18,8 @@ pub struct GetPluginsReq {
     pub page: Option<u32>,
     #[serde(default)]
     pub page_size: Option<u32>,
+    #[serde(default)]
+    pub cursor: Option<String>,
 }
 
 /// 插件详情查询。

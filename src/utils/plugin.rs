@@ -10,14 +10,15 @@ use crate::utils::cjson::flag;
 use crate::utils::db::{self, like_pattern, quote, quote_opt, query_i64, PLUGIN_DB};
 use crate::utils::designdb;
 use crate::utils::error::{AppError, AppResult};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const PLUGIN_STATUSES: &[&str] = &["draft", "review", "published", "offline", "deprecated"];
 const MAX_SKILL_NAME_CHARS: usize = 120;
 const MAX_SKILL_DESCRIPTION_CHARS: usize = 500;
-const MAX_SKILL_CONTENT_CHARS: usize = 8000;
+/// 技能正文上限：1,000,000 字节（UTF-8）。
+pub(crate) const MAX_SKILL_CONTENT_BYTES: usize = 1_000_000;
 const SKILL_TEMPLATE_TOKENS: &[&str] = &[
     "{{base_system_prompt}}",
     "{{categories}}",
@@ -36,11 +37,33 @@ fn new_uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+const DEFAULT_PAGE_SIZE: u32 = 100;
+const MAX_PAGE_SIZE: u32 = 100;
+
 fn page_params(page: Option<u32>, page_size: Option<u32>) -> (u32, u32, u32) {
     let page = page.unwrap_or(1).max(1);
-    let page_size = page_size.unwrap_or(20).clamp(1, 200);
+    let page_size = page_size.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
     let offset = (page - 1).saturating_mul(page_size);
     (page, page_size, offset)
+}
+
+/// 不透明游标：`values` 按各接口的排序键顺序保存最后一条记录的排序值。
+#[derive(Debug, Serialize, Deserialize)]
+struct Cursor {
+    values: Vec<Value>,
+}
+
+fn decode_cursor(cursor: Option<&str>) -> AppResult<Option<Cursor>> {
+    let Some(cursor) = cursor.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    serde_json::from_str(cursor)
+        .map(Some)
+        .map_err(|_| AppError::param("cursor 格式不正确"))
+}
+
+fn encode_cursor(values: Vec<Value>) -> Option<String> {
+    serde_json::to_string(&Cursor { values }).ok()
 }
 
 fn require_text(value: &str, field: &str) -> AppResult<()> {
@@ -87,9 +110,9 @@ fn validate_skill_fields(
         )));
     }
     if let Some(content) = content {
-        if content.chars().count() > MAX_SKILL_CONTENT_CHARS {
+        if content.len() > MAX_SKILL_CONTENT_BYTES {
             return Err(AppError::param(format!(
-                "content 不能超过 {MAX_SKILL_CONTENT_CHARS} 个字符"
+                "content 不能超过 {MAX_SKILL_CONTENT_BYTES} 字节"
             )));
         }
         if content
@@ -183,6 +206,8 @@ pub struct GetFunctionsReq {
     pub page: Option<u32>,
     #[serde(default)]
     pub page_size: Option<u32>,
+    #[serde(default)]
+    pub cursor: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -202,6 +227,8 @@ pub struct GetSkillsReq {
     pub page: Option<u32>,
     #[serde(default)]
     pub page_size: Option<u32>,
+    #[serde(default)]
+    pub cursor: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -293,7 +320,8 @@ pub struct DeleteFunctionReq {
 // ---------------------------------------------------------------------------
 
 pub fn get_plugins(req: GetPluginsReq) -> AppResult<Value> {
-    let (page, page_size, offset) = page_params(req.page, req.page_size);
+    let (page, page_size, mut offset) = page_params(req.page, req.page_size);
+    let cursor = decode_cursor(req.cursor.as_deref())?;
 
     let mut conditions = vec!["deleted_at IS NULL".to_string()];
 
@@ -313,6 +341,16 @@ pub fn get_plugins(req: GetPluginsReq) -> AppResult<Value> {
         conditions.push(format!("platform = {}", quote(platform)));
     }
 
+    if let Some(cursor) = &cursor {
+        let created_at = cursor.values.first().and_then(Value::as_i64).unwrap_or(0);
+        let uuid = cursor.values.get(1).and_then(Value::as_str).unwrap_or("");
+        conditions.push(format!(
+            "(created_at < {created_at} OR (created_at = {created_at} AND uuid < {}))",
+            quote(uuid)
+        ));
+        offset = 0;
+    }
+
     let where_sql = format!(" WHERE {}", conditions.join(" AND "));
 
     let total = query_i64(
@@ -321,18 +359,35 @@ pub fn get_plugins(req: GetPluginsReq) -> AppResult<Value> {
         "total",
     )?;
 
-    let list = db::query(
+    let fetch = page_size + 1;
+    let mut list = db::query(
         PLUGIN_DB,
         &format!(
-            "SELECT * FROM plugins{where_sql} ORDER BY created_at DESC LIMIT {page_size} OFFSET {offset}"
+            "SELECT * FROM plugins{where_sql} \
+             ORDER BY created_at DESC, uuid DESC LIMIT {fetch} OFFSET {offset}"
         ),
     )?;
+    let has_more = list.len() > page_size as usize;
+    if has_more {
+        list.truncate(page_size as usize);
+    }
+    let next_cursor = if has_more {
+        list.last().and_then(|row| {
+            let created_at = row.get("created_at").and_then(Value::as_i64)?;
+            let uuid = row.get("uuid").and_then(Value::as_str)?;
+            encode_cursor(vec![json!(created_at), json!(uuid)])
+        })
+    } else {
+        None
+    };
 
     Ok(json!({
         "list": list,
         "total": total,
         "page": page,
         "page_size": page_size,
+        "next_cursor": next_cursor,
+        "has_more": has_more,
     }))
 }
 
@@ -356,7 +411,8 @@ pub fn get_plugin(req: GetPluginReq) -> AppResult<Value> {
 }
 
 pub fn get_functions(req: GetFunctionsReq) -> AppResult<Value> {
-    let (page, page_size, offset) = page_params(req.page, req.page_size);
+    let (page, page_size, mut offset) = page_params(req.page, req.page_size);
+    let cursor = decode_cursor(req.cursor.as_deref())?;
     let mut conditions = Vec::new();
 
     if let Some(uuids) = req.uuids.as_ref().filter(|v| !v.is_empty()) {
@@ -365,6 +421,12 @@ pub fn get_functions(req: GetFunctionsReq) -> AppResult<Value> {
     }
     if let Some(plugin_uuid) = req.plugin_uuid.as_deref().filter(|v| !v.is_empty()) {
         conditions.push(format!("plugin_uuid = {}", quote(plugin_uuid)));
+    }
+
+    if let Some(cursor) = &cursor {
+        let uuid = cursor.values.first().and_then(Value::as_str).unwrap_or("");
+        conditions.push(format!("uuid > {}", quote(uuid)));
+        offset = 0;
     }
 
     let where_sql = if conditions.is_empty() {
@@ -379,13 +441,18 @@ pub fn get_functions(req: GetFunctionsReq) -> AppResult<Value> {
         "total",
     )?;
 
+    let fetch = page_size + 1;
     let mut list = db::query(
         PLUGIN_DB,
         &format!(
             "SELECT * FROM plugin_functions{where_sql} ORDER BY uuid ASC \
-             LIMIT {page_size} OFFSET {offset}"
+             LIMIT {fetch} OFFSET {offset}"
         ),
     )?;
+    let has_more = list.len() > page_size as usize;
+    if has_more {
+        list.truncate(page_size as usize);
+    }
 
     for row in &mut list {
         expand_json_fields(
@@ -399,11 +466,22 @@ pub fn get_functions(req: GetFunctionsReq) -> AppResult<Value> {
         );
     }
 
+    let next_cursor = if has_more {
+        list.last().and_then(|row| {
+            let uuid = row.get("uuid").and_then(Value::as_str)?;
+            encode_cursor(vec![json!(uuid)])
+        })
+    } else {
+        None
+    };
+
     Ok(json!({
         "list": list,
         "total": total,
         "page": page,
         "page_size": page_size,
+        "next_cursor": next_cursor,
+        "has_more": has_more,
     }))
 }
 
@@ -770,6 +848,45 @@ fn skill_summary(doc: &Value) -> Value {
     })
 }
 
+fn skill_key(doc: &Value) -> (i64, String, i64, String) {
+    (
+        doc.get("is_system").and_then(Value::as_i64).unwrap_or(0),
+        doc.get("category")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        doc.get("sort").and_then(Value::as_i64).unwrap_or(0),
+        doc.get("_id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+    )
+}
+
+fn skill_key_values(doc: &Value) -> Vec<Value> {
+    let key = skill_key(doc);
+    vec![json!(key.0), json!(key.1), json!(key.2), json!(key.3)]
+}
+
+/// 当前排序为 `is_system` 降序、`category` / `sort` / `_id` 升序。
+fn skill_after(doc: &Value, cursor: &[Value]) -> bool {
+    let (system, category, sort, id) = skill_key(doc);
+    let cursor_system = cursor.first().and_then(Value::as_i64).unwrap_or(0);
+    let cursor_category = cursor.get(1).and_then(Value::as_str).unwrap_or("");
+    let cursor_sort = cursor.get(2).and_then(Value::as_i64).unwrap_or(0);
+    let cursor_id = cursor.get(3).and_then(Value::as_str).unwrap_or("");
+    if system != cursor_system {
+        return system < cursor_system;
+    }
+    if category != cursor_category {
+        return category.as_str() > cursor_category;
+    }
+    if sort != cursor_sort {
+        return sort > cursor_sort;
+    }
+    id.as_str() > cursor_id
+}
+
 pub fn get_skills(req: GetSkillsReq) -> AppResult<Value> {
     if req.with_content == Some(true) {
         return Err(AppError::param(
@@ -778,6 +895,7 @@ pub fn get_skills(req: GetSkillsReq) -> AppResult<Value> {
     }
 
     let (page, page_size, offset) = page_params(req.page, req.page_size);
+    let cursor = decode_cursor(req.cursor.as_deref())?;
     let mut conditions = Vec::new();
 
     if let Some(categories) = req.categories.as_ref().filter(|v| !v.is_empty()) {
@@ -806,34 +924,35 @@ pub fn get_skills(req: GetSkillsReq) -> AppResult<Value> {
 
     let mut docs = designdb::query_all(filter)?;
     docs.sort_by(|a, b| {
-        let key = |doc: &Value| {
-            (
-                doc.get("is_system").and_then(Value::as_i64).unwrap_or(0),
-                doc.get("category")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-                doc.get("sort").and_then(Value::as_i64).unwrap_or(0),
-                doc.get("_id")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-            )
-        };
-        let (a_system, a_category, a_sort, a_id) = key(a);
-        let (b_system, b_category, b_sort, b_id) = key(b);
-        b_system
-            .cmp(&a_system)
-            .then_with(|| a_category.cmp(&b_category))
-            .then_with(|| a_sort.cmp(&b_sort))
-            .then_with(|| a_id.cmp(&b_id))
+        let a = skill_key(a);
+        let b = skill_key(b);
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.cmp(&b.1))
+            .then_with(|| a.2.cmp(&b.2))
+            .then_with(|| a.3.cmp(&b.3))
     });
 
     let total = docs.len();
-    let list = docs
+    let start = if let Some(cursor) = &cursor {
+        docs.iter()
+            .position(|doc| skill_after(doc, &cursor.values))
+            .unwrap_or(total)
+    } else {
+        offset as usize
+    }
+    .min(total);
+    let end = (start + page_size as usize).min(total);
+    let page_docs: Vec<Value> = docs[start..end].to_vec();
+    let has_more = end < total;
+    let next_cursor = if has_more {
+        page_docs
+            .last()
+            .and_then(|doc| encode_cursor(skill_key_values(doc)))
+    } else {
+        None
+    };
+    let list = page_docs
         .into_iter()
-        .skip(offset as usize)
-        .take(page_size as usize)
         .map(|doc| skill_summary(&doc))
         .collect::<Vec<_>>();
 
@@ -842,6 +961,8 @@ pub fn get_skills(req: GetSkillsReq) -> AppResult<Value> {
         "total": total,
         "page": page,
         "page_size": page_size,
+        "next_cursor": next_cursor,
+        "has_more": has_more,
     }))
 }
 
@@ -1027,9 +1148,24 @@ mod tests {
 
     #[test]
     fn pagination_defaults_and_clamps() {
-        assert_eq!(page_params(None, None), (1, 20, 0));
+        assert_eq!(page_params(None, None), (1, 100, 0));
         assert_eq!(page_params(Some(0), Some(0)), (1, 1, 0));
-        assert_eq!(page_params(Some(3), Some(500)), (3, 200, 400));
+        assert_eq!(page_params(Some(3), Some(500)), (3, 100, 200));
+    }
+
+    #[test]
+    fn cursor_roundtrip_and_skill_order() {
+        let encoded = encode_cursor(vec![json!(1), json!("plugin-1")]).unwrap();
+        let cursor = decode_cursor(Some(encoded.as_str())).unwrap().unwrap();
+        assert_eq!(cursor.values, vec![json!(1), json!("plugin-1")]);
+        assert!(decode_cursor(Some("bad")).is_err());
+
+        let after = json!({"is_system":0,"category":"design","sort":10,"_id":"b"});
+        let before = json!({"is_system":0,"category":"design","sort":10,"_id":"a"});
+        let cursor = [json!(0), json!("design"), json!(10), json!("a")];
+        assert!(skill_after(&after, &cursor));
+        let cursor = [json!(0), json!("design"), json!(10), json!("b")];
+        assert!(!skill_after(&before, &cursor));
     }
 
     #[test]
@@ -1086,10 +1222,23 @@ mod tests {
 
     #[test]
     fn skill_validation_rejects_long_or_template_content() {
-        let long = "x".repeat(MAX_SKILL_CONTENT_CHARS + 1);
+        let long = "x".repeat(MAX_SKILL_CONTENT_BYTES + 1);
         assert!(validate_skill_fields("n", None, Some(&long), None).is_err());
         assert!(validate_skill_fields("n", None, Some("{{rules}}"), None).is_err());
         assert!(validate_skill_fields("n", None, None, Some(&json!([1]))).is_err());
         assert!(validate_skill_fields("n", None, Some("ok"), Some(&json!({}))).is_ok());
+    }
+
+    #[test]
+    fn skill_content_limit_is_one_million_bytes() {
+        let exact = "x".repeat(MAX_SKILL_CONTENT_BYTES);
+        let over = "x".repeat(MAX_SKILL_CONTENT_BYTES + 1);
+        assert!(validate_skill_fields("n", None, Some(&exact), None).is_ok());
+        let error = validate_skill_fields("n", None, Some(&over), None).unwrap_err();
+        assert_eq!(error.code, 400103);
+        assert!(error.msg.contains("1000000"));
+
+        let chinese = "汉".repeat(MAX_SKILL_CONTENT_BYTES / 3 + 1);
+        assert!(validate_skill_fields("n", None, Some(&chinese), None).is_err());
     }
 }

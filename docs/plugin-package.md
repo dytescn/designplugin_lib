@@ -142,12 +142,11 @@
 - 不要写 YAML frontmatter。安装流程不解析 frontmatter，它会原样进入 `content`；
   需要结构化字段时，安装后调用 `patch_skills` 补写。
 - 空文件会被跳过；跳过后若处于 `update` 且 `prune = true`，对应的旧技能会被删除。
-- 安装流程不做长度 / 字符校验。发布规范要求：
+- 安装流程按 `content` 字节数校验，超过上限直接报错。发布规范要求：
   `name` ≤ 120 字符、`description` ≤ 500 字符、
-  `content` ≤ 1 MiB（1,048,576 字节，按 UTF-8 编码后的文件大小）；
+  `content` ≤ 1,000,000 字节（按 UTF-8 编码后的文件大小）；
   不包含 NUL、除 `\n` `\r` `\t` 外的控制字符，以及
   `{{base_system_prompt}}`、`{{categories}}`、`{{skills}}`、`{{rules}}` 四个模板占位符。
-  当前 FFI 实现仍按 8000 字符校验 `content`，需后续同步到 1 MiB。
 
 示例：
 
@@ -238,26 +237,46 @@
 
 ```json
 [
-  { "uid": "demo-design-layout-check", "name": "版式检查", "desc": "检查栅格与边距是否符合规范" },
-  { "uid": "demo-design-export", "name": "导出检查", "desc": "按目标媒介检查导出参数" }
+  {
+    "plugin_uuid": "7c3f1a92-6f0e-4f7b-9a51-2b8ad4e0c931",
+    "plugin_name": "demo-design",
+    "desc": "检查栅格与边距是否符合规范",
+    "ffi_symbol": "demo_design_layout_check"
+  },
+  {
+    "plugin_uuid": "7c3f1a92-6f0e-4f7b-9a51-2b8ad4e0c931",
+    "plugin_name": "demo-design",
+    "desc": "按目标媒介检查导出参数",
+    "ffi_symbol": "demo_design_export_check"
+  }
 ]
 ```
+
+元素字段（全部必填）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `plugin_uuid` | 插件 UUID，必须与 `dytes.json` 的 `uuid` 一致 |
+| `plugin_name` | 插件名称，必须与 `dytes.json` 的 `name` 一致 |
+| `desc` | 任务流简介，非空 |
+| `ffi_symbol` | 回调的 FFI 接口名，必须是插件动态库真实导出的符号 |
 
 合并规则：
 
 - 顶层必须是数组或 `{ "taskflows": [...] }`，`taskflows` 必须是数组；否则规范要求
   安装 / 更新失败（`400103`），不得当作空数组；当前实现仍会按空数组处理，待同步；
 - `taskflow.json` 不存在时不修改；`[]` / `{ "taskflows": [] }` 是显式清空；
-- 每个元素必须是对象；不满足时安装 / 更新失败，不得静默追加；
-- 合并键优先 `uid`，没有时用 `name`；
+- 每个元素必须是对象，且必须包含 `plugin_uuid`、`plugin_name`、`desc`、`ffi_symbol`；
+  不满足时安装 / 更新失败，不得静默追加；
+- 合并键为 `plugin_uuid` + `ffi_symbol`；
 - 已存在同键元素则替换，不存在则追加；
-- 元素没有 `plugin_uuid` 时自动补为当前插件 UUID（已有则不覆盖）；
-- 没有 `uid` 也没有 `name` 的元素：规范要求拒绝（`400103`），不得直接追加；
-  当前实现仍会追加，严格校验规则见
+- `plugin_uuid` 必须等于当前插件 UUID；命中其他插件的元素时返回冲突（`400409`），不得覆盖；
+- 缺少字段、`ffi_symbol` 非法或同一包内合并键重复：规范要求拒绝（`400103` / `400409`）；
+  当前实现仍按 `uid` / `name` 合并并直接追加，待同步，严格校验规则见
   [2026-11-11-taskflow-keyless-prune.md](../issues/2026-11-11-taskflow-keyless-prune.md)；
 - `install_plugin` 只合并不删除；
-- `update_plugin` 在 `prune = true` 时删除 `plugin_uuid` 等于当前插件、且键不在新包中的元素；
-  其他插件的元素不受影响；没有键的当前插件元素也会被删除；
+- `update_plugin` 在 `prune = true` 时删除 `plugin_uuid` 等于当前插件、且 `ffi_symbol`
+  不在新包中的元素；其他插件的元素不受影响；缺少合并键的当前插件元素也会被删除；
 
 > 不要用 FFI `update_taskflow` 做单插件增量：它是**整体覆盖**，会替换所有插件的任务流。
 > 单插件增量请使用包安装 / 更新流程。
@@ -467,6 +486,6 @@
 
 - [插件规范](./plugin-spec/README.md)
 - [包类型内容规范](./plugin-spec/package-types.md)
-- [FFI 接口规范](./ffi-api.md)
+- [FFI 接口规范](./ffi.md)
 - [数据模型与存储规范](./data-model.md)
 - [示例插件包](./examples/README.md)

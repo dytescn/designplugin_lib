@@ -13,11 +13,12 @@
 | [package-types.md](./package-types.md) | 按 `plugins_type` 汇总内容要求：`chat_*`、`design_*` 与通用类型 |
 | [validation.md](./validation.md) | 字段格式、长度、枚举、唯一性与安装校验的统一严格规则 |
 | [content.md](./content.md) | 技能、提示词、任务流、MCP 能力的内容与标识规范 |
+| [mcp-json.md](./mcp-json.md) | `mcp.json` 结构、`tool` 字段、安装映射与校验规则 |
 | [security.md](./security.md) | 路径、权限、提示词安全、隐私与供应链 |
 | [checklist.md](./checklist.md) | 发布前逐项检查清单与验证命令 |
 
 建议阅读顺序：`dytes-json.md` → `manifest.md` → `package-types.md` → `validation.md` →
-`content.md` → `security.md` → `checklist.md`。
+`content.md` → `mcp-json.md` → `security.md` → `checklist.md`。
 
 ## 规范等级
 
@@ -51,7 +52,9 @@
 | 文档 | 定位 |
 | --- | --- |
 | [plugin-package.md](../plugin-package.md) | 字段映射、安装 / 更新流程、`prune` 与返回结构的实现说明 |
-| [ffi-api.md](../ffi-api.md) | 调用约定、符号清单、错误码 |
+| [ffi.md](../ffi.md) | 调用约定、符号清单、错误码 |
+| [db.md](../db.md) | SQLite 表 / designdb 对象集的字段与 FFI 映射 |
+| [mcp-json.md](./mcp-json.md) | `mcp.json` 结构、`tool` 字段、安装映射与校验规则 |
 | [data-model.md](../data-model.md) | SQLite / designdb / kv 的存储结构 |
 | [examples/](../examples/README.md) | 可直接运行的示例包与调用脚本 |
 | 本目录 | 面向插件作者的强制 / 推荐条款与发布检查清单 |
@@ -59,7 +62,7 @@
 ## 规范版本
 
 - 规范版本：`1.0`
-- 对应代码版本：`plugin_lib` 1.0.20
-- 最后核对日期：2026-11-11
+- 对应代码版本：`plugin_lib` 1.1.0
+- 最后核对日期：2026-11-16
 - 变更规则：新增或收紧条款时，同步更新 `checklist.md` 与相关示例；涉及 FFI 或表结构的变更，
   按 `skills/dev.md` 先由人工确认。

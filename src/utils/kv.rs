@@ -2,6 +2,8 @@
 //!
 //! plugin_lib 只通过 FFI 调 kv_lib，不直接读写 kv 的 SQLite 分片。
 //! kv_lib 缺失时导入为 best-effort，不阻断插件安装。
+//!
+//! 使用 kv_lib 0.1.5 的 `kv_*` 符号：`kv_collection`（集合）与 `kv_record`（记录）。
 
 use crate::utils::error::{AppError, AppResult};
 use libloading::Library;
@@ -78,7 +80,7 @@ fn call(symbol: &str, request: Value) -> AppResult<Value> {
 /// 创建或更新集合；已存在时只更新传入字段。
 pub fn ensure_collection(code: &str, name: &str, description: &str, sort: i64) -> AppResult<()> {
     call(
-        "post_kv_collection",
+        "kv_collection",
         json!({
             "action": "put",
             "code": code,
@@ -121,7 +123,7 @@ pub fn list_records(collection: &str, prefix: &str) -> AppResult<Vec<KvRecord>> 
     let mut page = 1usize;
     loop {
         let data = call(
-            "post_kv_record",
+            "kv_record",
             list_values_request(collection, prefix, page),
         )?;
         let list = data
@@ -158,7 +160,7 @@ pub fn collection_exists(code: &str) -> AppResult<bool> {
     let mut page = 1usize;
     loop {
         let data = call(
-            "post_kv_collection",
+            "kv_collection",
             json!({
                 "action": "list",
                 "page": page,
@@ -197,7 +199,7 @@ pub fn delete_records(collection: &str, keys: &[String]) -> AppResult<()> {
 fn delete_keys(collection: &str, keys: &[String]) -> AppResult<()> {
     for chunk in keys.chunks(BATCH) {
         call(
-            "post_kv_record",
+            "kv_record",
             json!({
                 "action": "delete",
                 "collection": collection,
@@ -211,7 +213,7 @@ fn delete_keys(collection: &str, keys: &[String]) -> AppResult<()> {
 fn put_items(collection: &str, items: &[Value]) -> AppResult<()> {
     for chunk in items.chunks(BATCH) {
         let data = call(
-            "post_kv_record",
+            "kv_record",
             json!({
                 "action": "put",
                 "collection": collection,

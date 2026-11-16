@@ -83,7 +83,8 @@
 
 6. **同步 taskflow**
 
-   - 按元素 `uid`（或 `name`）更新，新元素追加。
+   - 按元素 `plugin_uuid` + `ffi_symbol` 更新，新元素追加；元素必须含 `plugin_uuid`、
+     `plugin_name`、`desc`、`ffi_symbol`。
    - 新包中已移除的元素默认删除；可通过 `prune=false` 保留。
    - 只处理与当前插件相关的元素，不影响其他插件。
 

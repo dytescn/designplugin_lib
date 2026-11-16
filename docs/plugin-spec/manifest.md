@@ -42,7 +42,7 @@
 | `version` | **必须**使用 `MAJOR.MINOR.PATCH`；每次发布**必须**递增；**不得**覆盖已发布版本 |
 | 技能 `_id` | **必须**全局唯一；格式见 [content.md](./content.md) |
 | 能力 `uuid` | **必须**全局唯一；推荐 `{plugin_uuid}:{name}` |
-| 任务流 `uid` | **必须**在全部插件范围内唯一且稳定 |
+| 任务流 `ffi_symbol` | **必须**在所属插件内唯一且稳定，并与动态库导出符号一致（`post_chat`） |
 
 - `name` **不应**包含空格、中文、路径分隔符或版本号；
 - 发布时 `dytes.json.version` **必须**与 git tag / 发布版本一致；

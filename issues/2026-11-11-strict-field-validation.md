@@ -21,7 +21,7 @@
 | 对象 | 关键限制 |
 | --- | --- |
 | `dytes.json` | `uuid` 必须 UUID；`name` 建议 `[a-z0-9_-]+`；`version` 必须语义化；`plugins_type` 必须命中映射或 `design_*`；`platform-exports` 结构严格，目标文件必须是文件 |
-| `skills/*.md` | 文件 id `[a-z0-9_-]+`；content ≤ 1 MiB；name ≤ 120；description ≤ 500；全局唯一；控制字符 / 模板占位符禁用 |
+| `skills/*.md` | 文件 id `[a-z0-9_-]+`；content ≤ 1,000,000 字节；name ≤ 120；description ≤ 500；全局唯一；控制字符 / 模板占位符禁用 |
 | `prompts.json` | 顶层/元素严格；content 非空且 ≤ 150 字节（50 汉字）；id/name 合并键；重复键冲突 |
 | `taskflow.json` | 顶层/元素严格；必须有 `uid` 或 `name`；重复键、跨插件冲突报错；`plugin_uuid` 必须匹配当前插件 |
 | `mcp.json` | 顶层必须是对象；`tools` 必须是数组；tool 必须有非空 `name` / `title` / `description`；schema 必须是对象；uuid/name 不重复 |
@@ -38,11 +38,8 @@
 | `2026-11-11-manifest-locate-uuid.md` | §3 | 待实施 |
 | `2026-11-11-skills-functions-sync.md` | §4 / §7 | 待实施 |
 | `2026-11-11-ffi-ts-semantics.md` | §8 | 待实施 |
-| `2026-11-11-content-limits.md` | §4 / §5 | prompt 已实现，skill 1 MiB 待实施 |
 | `2026-11-11-install-update-retry.md` | §1 先校验后写入 | 待实施 |
-| `2026-11-11-flag-use-ai.md` | §3 / §7 | 已处理（文件已删除） |
-| `2026-11-11-kv-sync.md` | 非字段校验 | 已处理 |
-| `2026-11-11-designdb-64k.md` | 缓冲区 / 结构性问题 | 未全部修复 |
+| `2026-11-11-designdb-64k.md` | 缓冲区 / 结构性问题 | 动态分页、字段投影、taskflow 扩展性待讨论 |
 | `2026-11-11-engineering-tests-config.md` | 测试与基础设施 | 待实施 |
 
 ## 建议实施顺序
@@ -50,7 +47,7 @@
 1. **校验层与错误模型**：定义 `validate_*` 函数、错误码、错误路径格式。
 2. **安装前置校验**：在写主表、designdb、kv 之前读取并校验所有包文件。
 3. **`dytes.json`**：UUID、name、version、plugins_type、platform-exports。
-4. **skills**：1 MiB、id/name/description、全局唯一、控制字符/模板。
+4. **skills**：1,000,000 字节、id/name/description、全局唯一、控制字符/模板。
 5. **prompts**：结构、元素、150 字节、重复键（当前已有 150 字节校验）。
 6. **taskflow**：结构、key、重复、plugin_uuid、跨插件冲突。
 7. **mcp**：结构、tool 必填字段、schema、uuid/name 冲突。

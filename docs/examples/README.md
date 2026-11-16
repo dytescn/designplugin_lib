@@ -99,7 +99,7 @@ plugin: { uuid: "...", name: "demo_design", version: "1.0.0", installed: 1, ... 
 skills: { total: 2, list: [ ... ] }
 functions: { total: 1, list: [ ... ] }
 prompts: { plugin_uuid: "...", count: 2, names: [ "版式顾问", "导出顾问" ] }
-taskflow: { count: 2, items: [ { uid: "demo-design-layout-check", ... } ] }
+taskflow: { count: 2, items: [ { plugin_uuid: "...", ffi_symbol: "demo_design_layout_check", ... } ] }
 ```
 
 再次运行同一版本会返回 `skipped: true`，这是版本比较的预期行为。
