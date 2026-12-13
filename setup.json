@@ -9,7 +9,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS plugins (\n      uuid         TEXT PRIMARY KEY NOT NULL,\n      ouid         TEXT,\n      plugins_type TEXT,\n      version      TEXT,\n      name         TEXT,\n      \"desc\"       TEXT,\n      create_by    TEXT,\n      cover        TEXT,\n      status       TEXT DEFAULT 'draft',\n      public       INTEGER DEFAULT 0,\n      updated_by   TEXT,\n      created_at   INTEGER,\n      updated_at   INTEGER,\n      deleted_at   INTEGER,\n      installed    INTEGER DEFAULT 0,\n      install_path TEXT,\n      enabled      INTEGER DEFAULT 1,\n      target       TEXT DEFAULT 'common',\n      platform     TEXT NOT NULL DEFAULT 'win',\n      use_ai       INTEGER NOT NULL DEFAULT 0,\n      mask         INTEGER NOT NULL DEFAULT 0\n    )"
       }
     },
@@ -21,7 +21,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS plugin_categories (\n      id           INTEGER PRIMARY KEY AUTOINCREMENT,\n      uuid         TEXT UNIQUE NOT NULL,\n      type_name    TEXT UNIQUE,\n      icon         TEXT,\n      parent_uuid  TEXT,\n      sort_order   INTEGER DEFAULT 0,\n      created_by   TEXT,\n      updated_by   TEXT,\n      created_at   INTEGER,\n      updated_at   INTEGER,\n      deleted_at   INTEGER\n    )"
       }
     },
@@ -33,7 +33,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS plugin_versions (\n      id             INTEGER PRIMARY KEY AUTOINCREMENT,\n      plugin_uuid    TEXT,\n      version        TEXT,\n      changelog      TEXT,\n      file_path      TEXT,\n      file_size      INTEGER,\n      file_hash      TEXT,\n      file_type      TEXT DEFAULT 'zip',\n      min_engine_ver TEXT,\n      max_engine_ver TEXT,\n      status         TEXT DEFAULT 'active',\n      is_latest      INTEGER DEFAULT 0,\n      created_by     TEXT,\n      created_at     INTEGER,\n      updated_at     INTEGER,\n      deleted_at     INTEGER,\n      UNIQUE(plugin_uuid, version)\n    )"
       }
     },
@@ -45,7 +45,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS plugin_configs (\n      id            INTEGER PRIMARY KEY AUTOINCREMENT,\n      plugin_uuid   TEXT,\n      version_id    INTEGER DEFAULT 0,\n      param_key     TEXT,\n      param_type    TEXT,\n      default_value TEXT,\n      required      INTEGER DEFAULT 0,\n      description   TEXT,\n      options       TEXT,\n      sort_order    INTEGER DEFAULT 0,\n      created_at    INTEGER,\n      updated_at    INTEGER,\n      UNIQUE(plugin_uuid, version_id, param_key)\n    )"
       }
     },
@@ -57,7 +57,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS plugin_installs (\n      id           INTEGER PRIMARY KEY AUTOINCREMENT,\n      plugin_uuid  TEXT NOT NULL,\n      version      TEXT NOT NULL,\n      install_path TEXT NOT NULL,\n      file_hash    TEXT,\n      enabled      INTEGER DEFAULT 1,\n      status       TEXT DEFAULT 'installed',\n      started_at   INTEGER,\n      last_error   TEXT,\n      created_at   INTEGER,\n      updated_at   INTEGER,\n      UNIQUE(plugin_uuid, version)\n    )"
       }
     },
@@ -69,7 +69,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS plugin_relations (\n      id            INTEGER PRIMARY KEY AUTOINCREMENT,\n      plugin_uuid   TEXT NOT NULL,\n      related_uuid  TEXT NOT NULL,\n      relation_type TEXT NOT NULL,\n      created_at    INTEGER,\n      UNIQUE(plugin_uuid, related_uuid, relation_type)\n    )"
       }
     },
@@ -81,7 +81,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS plugin_libs (\n      id            INTEGER PRIMARY KEY AUTOINCREMENT,\n      uuid          TEXT UNIQUE NOT NULL,\n      plugin_uuid   TEXT NOT NULL,\n      version       TEXT,\n      name          TEXT NOT NULL,\n      file_name     TEXT NOT NULL,\n      platform      TEXT NOT NULL DEFAULT 'windows',\n      target        TEXT DEFAULT 'common',\n      install_path  TEXT,\n      libary_path   TEXT,\n      file_hash     TEXT,\n      file_size     INTEGER,\n      is_local      INTEGER DEFAULT 0,\n      is_registered INTEGER DEFAULT 0,\n      load_ok       INTEGER DEFAULT -1,\n      last_check_at INTEGER,\n      created_at    INTEGER,\n      updated_at    INTEGER,\n      UNIQUE(plugin_uuid, platform, name)\n    )"
       }
     },
@@ -93,7 +93,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS plugin_functions (\n      uuid           TEXT PRIMARY KEY NOT NULL,\n      plugin_uuid    TEXT NOT NULL,\n      ffi_symbol     TEXT NOT NULL,\n      title          TEXT NOT NULL,\n      description    TEXT NOT NULL,\n      params_schema  TEXT NOT NULL,\n      params_example TEXT,\n      return_schema  TEXT NOT NULL,\n      return_example TEXT,\n      use_ai         INTEGER NOT NULL DEFAULT 0,\n      created_at     INTEGER,\n      updated_at     INTEGER\n    )"
       }
     },
@@ -105,7 +105,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugins_target ON plugins(target)"
       }
     },
@@ -117,7 +117,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugins_status ON plugins(status)"
       }
     },
@@ -129,7 +129,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugins_name ON plugins(name)"
       }
     },
@@ -141,7 +141,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_categories_parent ON plugin_categories(parent_uuid)"
       }
     },
@@ -153,7 +153,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_versions_latest ON plugin_versions(plugin_uuid, is_latest)"
       }
     },
@@ -165,7 +165,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_configs_plugin ON plugin_configs(plugin_uuid, version_id)"
       }
     },
@@ -177,7 +177,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_installs_plugin ON plugin_installs(plugin_uuid, status)"
       }
     },
@@ -189,7 +189,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_relations_type ON plugin_relations(plugin_uuid, relation_type)"
       }
     },
@@ -201,7 +201,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_libs_plugin ON plugin_libs(plugin_uuid)"
       }
     },
@@ -213,7 +213,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_libs_name ON plugin_libs(name)"
       }
     },
@@ -225,7 +225,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_libs_local ON plugin_libs(is_local, platform)"
       }
     },
@@ -237,7 +237,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE INDEX IF NOT EXISTS idx_plugin_functions_lookup ON plugin_functions(ffi_symbol)"
       }
     },
@@ -249,7 +249,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE UNIQUE INDEX IF NOT EXISTS uq_plugin_configs_key ON plugin_configs(plugin_uuid, version_id, param_key)"
       },
       "allow_error": true
@@ -262,7 +262,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "CREATE TABLE IF NOT EXISTS skill_categories (\n      code        TEXT PRIMARY KEY NOT NULL,\n      name        TEXT NOT NULL DEFAULT '',\n      description TEXT NOT NULL DEFAULT '',\n      sort        INTEGER NOT NULL DEFAULT 0,\n      created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP\n    )"
       }
     },
@@ -274,7 +274,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "INSERT OR IGNORE INTO skill_categories (code, name, sort)\n        VALUES ('general', '通用', 10)"
       }
     },
@@ -286,7 +286,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "INSERT OR IGNORE INTO skill_categories (code, name, sort)\n        VALUES ('design', '设计软件', 20)"
       }
     },
@@ -298,7 +298,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "INSERT OR IGNORE INTO skill_categories (code, name, sort)\n        VALUES ('material', '素材库', 30)"
       }
     },
@@ -310,7 +310,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "INSERT OR IGNORE INTO skill_categories (code, name, sort)\n        VALUES ('plugin', '本地插件', 40)"
       }
     },
@@ -322,7 +322,7 @@
         "FFI-Symbol": "db_update"
       },
       "body": {
-        "path": "./plugins",
+        "path": "plugins",
         "sql": "INSERT OR IGNORE INTO skill_categories (code, name, sort)\n        VALUES ('safety', '安全与权限', 90)"
       }
     }
