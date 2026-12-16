@@ -122,7 +122,7 @@ int32_t symbol(const char *json_in, char *json_out);
 | --- | --- | --- |
 | `get_plugins` | 列表：`keyword?`、`status?`、`target?`、`platform?`、`page?`、`page_size?`、`cursor?`；详情：`uuid?` 或 `name?` | 列表 `{list,total,page,page_size,next_cursor,has_more}`；详情为插件行 |
 | `post_plugins` | `name`（必填）、`uuid?`、`ouid?`、`plugins_type?`、`version?`、`desc?`、`create_by?`、`cover?`、`status?`、`public?`、`updated_by?`、`target?`、`platform?`、`mask?`、`enabled?` | `{uuid}` |
-| `patch_plugins` | `uuid`（必填）、`enabled?`、`status?`、`cover?`、`mask?`（至少一个） | `{updated:true}` |
+| `patch_plugins` | `uuid`（必填）、`enabled?`、`status?`、`cover?`、`mask?`、`name?`、`desc?`（至少一个） | `{updated:true}` |
 | `update_plugins` | `uuid`、`name`（均必填）、`ouid?`、`plugins_type?`、`version?`、`desc?`、`create_by?`、`cover?`、`status?`、`public?`、`updated_by?`、`target?`、`platform?`、`mask?` | `{updated:true}` |
 | `delete_plugins` | `plugin_uuid?` 或 `name?` | `{plugin_uuid,name,deleted:true}` |
 
@@ -139,6 +139,10 @@ int32_t symbol(const char *json_in, char *json_out);
   `install_path`、`use_ai`、`created_at`；未传的可选字段会被写为 `NULL` 或默认值，调用前先读取原值。
 - `use_ai` 不在 `post_plugins` / `update_plugins` 的请求字段中，由安装 / 更新流程写入。
 - `delete_plugins` 只删除 `plugins` 行与 `plugin_functions`，不清理技能、提示词、任务流与版本记录。
+- `patch_plugins` 支持修改 `name` / `desc`；名称或介绍变化后会刷新搜索索引：更新 designdb
+  `taskflow` 中该插件的 `plugin_name` / `desc`、kv 各提示词集合中 `{uuid}:` 前缀记录的
+  `meta.plugin_name` / `plugin_desc`，并写入 kv `plugin` 集合的 `{uuid}:plugin` 记录
+  （`text = 名称 + 介绍`，用于检索）；`kv_lib` 不可用时跳过 kv 同步。
 
 ### 5.2 能力（`plugin_functions` 表）
 
@@ -233,6 +237,22 @@ int32_t symbol(const char *json_in, char *json_out);
 
 这两个接口会批量写入 SQLite、designdb 与 kv，规则、默认值和清理行为详见
 [插件包结构与插入规范](./plugin-package.md)。
+
+### 5.7 本地已安装包登记
+
+| 符号 | 请求 | 返回 |
+| --- | --- | --- |
+| `sync_installed_plugins` | `{}` | `{added, updated, skipped, items:[{uuid, name, status, plugins_type?}]}` |
+
+扫描当前工作目录下的本地已安装包并补登记到 `plugins` 表：
+
+- `./libary/<name>/dytes.json`：仅 `type = "sys"` 的系统库（`plugins_type = sys`）；
+- `./plugins/<name>/dytes.json`：已安装的插件包（缺 `plugins_type` 时按清单 `type` 映射）；
+- `./apps/<name>/dytes.json`：已安装的软件包。
+
+已存在的记录只同步 `installed` / `install_path` / `version`（以及空 `plugins_type` 补齐），
+**不覆盖**用户修改过的 `name` / `desc`；清单缺少 `uuid` 时按包名生成稳定的 UUID。
+该接口幂等，失败不修改任何行。
 
 ## 6. 变更规范
 

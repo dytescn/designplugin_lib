@@ -6,4 +6,5 @@ pub mod kv;
 pub mod package;
 pub mod plugin;
 pub mod prompts;
+pub mod sync;
 pub mod taskflow;

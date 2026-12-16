@@ -6,5 +6,6 @@ pub mod prompts;
 pub mod func;
 pub mod taskflow;
 pub mod package;
+pub mod sync;
 
 

@@ -26,6 +26,7 @@ const dylib = Deno.dlopen(libUrl, {
   update_prompts: { parameters: ["pointer", "pointer"], result: "i32" },
   get_taskflow: { parameters: ["pointer", "pointer"], result: "i32" },
   update_taskflow: { parameters: ["pointer", "pointer"], result: "i32" },
+  sync_installed_plugins: { parameters: ["pointer", "pointer"], result: "i32" },
 });
 
 const encoder = new TextEncoder();
@@ -121,6 +122,23 @@ export function patchSkill(id: string, patch: Partial<Skill>): Skill {
 
 export function deleteSkill(id: string): { id: string; deleted: boolean } {
   return unwrap<{ id: string; deleted: boolean }>("delete_skills", { id });
+}
+
+export interface SyncInstalledResult {
+  added: number;
+  updated: number;
+  skipped: number;
+  items: Array<{
+    uuid: string;
+    name: string;
+    status: string;
+    plugins_type?: string;
+  }>;
+}
+
+/** 扫描本地已安装的 sys 库 / 插件 / 软件，补登记到 plugins 表。 */
+export function syncInstalledPlugins(): SyncInstalledResult {
+  return unwrap<SyncInstalledResult>("sync_installed_plugins", {});
 }
 
 export interface PromptSet {

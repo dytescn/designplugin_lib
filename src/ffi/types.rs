@@ -112,6 +112,12 @@ pub struct PatchPluginReq {
     pub cover: Option<String>,
     #[serde(default)]
     pub mask: Option<i64>,
+    /// 插件名称；非空字符串，更新后同步搜索索引。
+    #[serde(default)]
+    pub name: Option<String>,
+    /// 插件介绍；更新后同步搜索索引。
+    #[serde(default, rename = "desc")]
+    pub description: Option<String>,
 }
 
 /// 删除插件。

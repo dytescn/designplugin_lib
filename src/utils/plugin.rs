@@ -9,6 +9,7 @@ use crate::ffi::types::{
 use crate::utils::cjson::flag;
 use crate::utils::db::{self, like_pattern, quote, quote_opt, query_i64, PLUGIN_DB};
 use crate::utils::designdb;
+use crate::utils::kv;
 use crate::utils::error::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -581,6 +582,7 @@ pub fn patch_plugin(req: PatchPluginReq) -> AppResult<Value> {
     require_plugin(&req.uuid)?;
 
     let mut sets = Vec::new();
+    let mut identity_changed = false;
 
     if let Some(enabled) = flag(&req.enabled) {
         sets.push(format!("enabled = {enabled}"));
@@ -593,6 +595,15 @@ pub fn patch_plugin(req: PatchPluginReq) -> AppResult<Value> {
     }
     if let Some(mask) = req.mask {
         sets.push(format!("mask = {mask}"));
+    }
+    if let Some(name) = req.name.as_deref() {
+        require_text(name, "name")?;
+        sets.push(format!("name = {}", quote(name.trim())));
+        identity_changed = true;
+    }
+    if let Some(description) = req.description.as_deref() {
+        sets.push(format!("\"desc\" = {}", quote(description)));
+        identity_changed = true;
     }
 
     if sets.is_empty() {
@@ -610,7 +621,152 @@ pub fn patch_plugin(req: PatchPluginReq) -> AppResult<Value> {
         ),
     )?;
 
+    if identity_changed {
+        sync_plugin_search_index(&req.uuid)?;
+    }
+
     Ok(json!({ "updated": true }))
+}
+
+/// 搜索索引涉及的 kv 集合（prompt / skill 记录按 `{uuid}:` 前缀归属插件）。
+const INDEX_COLLECTIONS: &[&str] = &[
+    "chat_think",
+    "chat_reply",
+    "chat_plugins",
+    "sys_plugins",
+    "chat_plugin",
+];
+
+/// 插件搜索索引使用的独立集合（插件名称 / 介绍向量）。
+const PLUGIN_COLLECTION: &str = "plugin";
+
+/// 插件名称 / 介绍变化后刷新搜索索引：
+/// - designdb `taskflow` 中该插件的 plugin_name / desc；
+/// - kv 各 prompt 集合中 `{uuid}:` 前缀记录的 meta.plugin_name / plugin_desc；
+/// - kv `plugin` 集合中 `{uuid}:plugin` 插件元数据记录（名称 + 介绍，可检索）。
+pub fn sync_plugin_search_index(uuid: &str) -> AppResult<()> {
+    let row = require_plugin(uuid)?;
+    let name = as_str(&row, "name").unwrap_or("").to_string();
+    let desc = as_str(&row, "desc").unwrap_or("").to_string();
+
+    let _ = sync_taskflow_plugin_meta(uuid, &name, &desc);
+
+    if !kv::available() {
+        return Ok(());
+    }
+
+    for collection in INDEX_COLLECTIONS {
+        let _ = sync_kv_record_meta(collection, uuid, &name, &desc);
+    }
+    let _ = sync_plugin_collection_record(uuid, &name, &desc);
+
+    Ok(())
+}
+
+fn sync_taskflow_plugin_meta(uuid: &str, name: &str, desc: &str) -> AppResult<()> {
+    let Some(doc) = designdb::get_taskflow_doc()? else {
+        return Ok(());
+    };
+    let Some(list) = doc.get("taskflows").and_then(Value::as_array).cloned() else {
+        return Ok(());
+    };
+    let mut changed = false;
+    let mut next = Vec::with_capacity(list.len());
+    for mut item in list {
+        if item.get("plugin_uuid").and_then(Value::as_str) == Some(uuid) {
+            if let Some(object) = item.as_object_mut() {
+                if object.get("plugin_name").and_then(Value::as_str) != Some(name) {
+                    object.insert("plugin_name".to_string(), json!(name));
+                    changed = true;
+                }
+                if object.get("desc").and_then(Value::as_str) != Some(desc) {
+                    object.insert("desc".to_string(), json!(desc));
+                    changed = true;
+                }
+            }
+        }
+        next.push(item);
+    }
+    if changed {
+        designdb::set_taskflow_doc(next)?;
+    }
+    Ok(())
+}
+
+fn kv_meta_with_plugin_identity(meta: &Value, uuid: &str, name: &str, desc: &str) -> Value {
+    let mut next = if meta.is_object() {
+        meta.clone()
+    } else {
+        json!({})
+    };
+    if let Some(object) = next.as_object_mut() {
+        object.insert("plugin_uuid".to_string(), json!(uuid));
+        object.insert("plugin_name".to_string(), json!(name));
+        object.insert("plugin_desc".to_string(), json!(desc));
+    }
+    next
+}
+
+fn sync_kv_record_meta(
+    collection: &str,
+    uuid: &str,
+    name: &str,
+    desc: &str,
+) -> AppResult<()> {
+    if !kv::collection_exists(collection)? {
+        return Ok(());
+    }
+    let prefix = format!("{uuid}:");
+    let records = kv::list_records(collection, &prefix)?;
+    if records.is_empty() {
+        return Ok(());
+    }
+    let mut items = Vec::new();
+    for record in records {
+        let meta = kv_meta_with_plugin_identity(&record.meta, uuid, name, desc);
+        if meta == record.meta {
+            continue;
+        }
+        items.push(json!({
+            "key": record.key,
+            "value": record.value,
+            "text": record.value,
+            "meta": meta,
+            "rank": record.rank,
+            // 只更新 meta，不触发重新向量化。
+            "force": false,
+        }));
+    }
+    if !items.is_empty() {
+        kv::put_records(collection, &items)?;
+    }
+    Ok(())
+}
+
+fn sync_plugin_collection_record(uuid: &str, name: &str, desc: &str) -> AppResult<()> {
+    kv::ensure_collection(
+        PLUGIN_COLLECTION,
+        "插件能力",
+        "插件能力描述向量",
+        20,
+    )?;
+    let text = format!("{} {}", name.trim(), desc.trim()).trim().to_string();
+    let meta = json!({
+        "plugin_uuid": uuid,
+        "plugin_name": name,
+        "plugin_desc": desc,
+        "kind": "plugin",
+    });
+    let item = json!({
+        "key": format!("{uuid}:plugin"),
+        "value": desc,
+        "text": text,
+        "meta": meta,
+        "rank": 1,
+        "force": false,
+    });
+    kv::put_records(PLUGIN_COLLECTION, &[item])?;
+    Ok(())
 }
 
 pub fn delete_plugin(req: DeletePluginReq) -> AppResult<Value> {

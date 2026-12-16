@@ -99,6 +99,8 @@ pub fn install(req: InstallPackageReq) -> AppResult<Value> {
     let (functions_added, functions_updated, _) =
         sync_functions(&package, &uuid, use_ai, false)?;
 
+    let _ = plugin_ops::sync_plugin_search_index(&uuid);
+
     Ok(json!({
         "plugin_uuid": uuid,
         "name": name,
@@ -204,6 +206,7 @@ pub fn update(req: UpdatePackageReq) -> AppResult<Value> {
         sync_functions(&package, &uuid, use_ai, prune)?;
 
     let _ = record_version(&uuid, &version);
+    let _ = plugin_ops::sync_plugin_search_index(&uuid);
 
     Ok(json!({
         "plugin_uuid": uuid,
